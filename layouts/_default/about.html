@@ -18,7 +18,7 @@
            Il segnaposto __WEBLLM__ negli import viene sostituito col percorso reale.
            Fingerprint senza minify: sono ES module, e il minificatore di Hugo 0.128 non
            è affidabile sugli import. */}}
-      {{ $lib := resources.Get "js/vendor/web-llm-0.2.85.js" }}
+      {{ $lib := resources.Get "js/vendor/web-llm-0.2.89.js" }}
       {{ if not hugo.IsServer }}{{ $lib = $lib | fingerprint }}{{ end }}
 
       {{/* nome diverso dall'asset di partenza: altrimenti collide e il server di sviluppo serve l'originale col segnaposto */}}
@@ -41,7 +41,7 @@
   </article>
 </section>
 
-{{ $lib := resources.Get "js/vendor/web-llm-0.2.85.js" }}
+{{ $lib := resources.Get "js/vendor/web-llm-0.2.89.js" }}
 {{ if not hugo.IsServer }}{{ $lib = $lib | fingerprint }}{{ end }}
 {{ $jsSrc := replace (resources.Get "js/cv-chat.js").Content "__WEBLLM__" $lib.RelPermalink }}
 {{ $js := resources.FromString "js/cv-chat.built.js" $jsSrc }}
