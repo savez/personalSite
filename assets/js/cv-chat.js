@@ -8,24 +8,37 @@ import { CreateWebWorkerMLCEngine, deleteModelAllInfoInCache, hasModelInCache } 
 
 const MODELS = [
   {
-    id: "Qwen3-1.7B-q4f32_1-MLC",
-    label: "Qwen3 1.7B · circa 2,6 GB di memoria GPU",
-    name: "Qwen3 1.7B",
-    card: "https://huggingface.co/Qwen/Qwen3-1.7B",
+    id: "Qwen3.5-2B-q4f16_1-MLC",
+    label: "Qwen3.5 2B · circa 2,2 GB di memoria GPU",
+    name: "Qwen3.5 2B",
+    card: "https://huggingface.co/Qwen/Qwen3.5-2B",
+    disableThinking: true,
   },
   {
-    id: "Qwen3-1.7B-q4f16_1-MLC",
-    label: "Qwen3 1.7B · circa 2 GB di memoria GPU",
-    name: "Qwen3 1.7B",
-    card: "https://huggingface.co/Qwen/Qwen3-1.7B",
+    id: "MiniCPM5-2B-q4f16_1-MLC",
+    label: "MiniCPM5 2B · circa 1,6 GB di memoria GPU",
+    name: "MiniCPM5 2B",
+    card: "https://huggingface.co/openbmb/MiniCPM5-2B",
+    needsF16: true,
   },
   {
-    id: "Qwen3-0.6B-q4f16_1-MLC",
-    label: "Qwen3 0.6B · circa 1,4 GB di memoria GPU, può perdere precisione",
-    name: "Qwen3 0.6B",
-    card: "https://huggingface.co/Qwen/Qwen3-0.6B",
+    id: "LFM2.5-1.2B-Instruct-q4f16_1-MLC",
+    label: "LFM2.5 1.2B · circa 1 GB di memoria GPU",
+    name: "LFM2.5 1.2B",
+    card: "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct",
+    needsF16: true,
+  },
+  {
+    id: "gemma3-1b-it-q4f16_1-MLC",
+    label: "Gemma 3 1B · circa 0,7 GB di memoria GPU, il più leggero",
+    name: "Gemma 3 1B",
+    card: "https://huggingface.co/google/gemma-3-1b-it",
   },
 ];
+// Modelli offerti in passato: chi li ha già scaricati deve poterli togliere dalla cache.
+const RETIRED_MODEL_IDS = ["Qwen3-1.7B-q4f32_1-MLC", "Qwen3-1.7B-q4f16_1-MLC", "Qwen3-0.6B-q4f16_1-MLC"];
+// Alcuni modelli richiedono l'estensione WebGPU shader-f16: senza, WebLLM rifiuta di caricarli.
+let hasShaderF16 = false;
 let selectedModel = MODELS[0];
 const MODEL_QUANT = "quantizzato a 4 bit";
 const LINKEDIN = "https://www.linkedin.com/in/saveriomenin/";
@@ -83,6 +96,7 @@ async function checkSupport() {
       detail: `maxStorageBufferBindingSize: ${adapter.limits.maxStorageBufferBindingSize} byte; richiesti: ${1 << 30} byte`,
     };
   }
+  hasShaderF16 = adapter.features.has("shader-f16");
   return { ok: true };
 }
 
@@ -179,8 +193,10 @@ async function showWelcome() {
   const select = el("select", "cv-model-select");
   select.id = "cv-model-select";
   for (const model of MODELS) {
-    const option = el("option", null, model.label);
+    const unsupported = model.needsF16 && !hasShaderF16;
+    const option = el("option", null, unsupported ? `${model.label} · non supportato da questa GPU` : model.label);
     option.value = model.id;
+    option.disabled = unsupported;
     option.selected = model.id === selectedModel.id;
     select.append(option);
   }
@@ -208,8 +224,10 @@ async function showWelcome() {
     clearButton.disabled = true;
     cacheStatus.textContent = "Rimuovo i modelli scaricati…";
     try {
-      await Promise.all(MODELS.map((model) => deleteModelAllInfoInCache(model.id)));
-      cacheStatus.textContent = "Cache dei tre modelli rimossa.";
+      await Promise.all(
+        [...MODELS.map((model) => model.id), ...RETIRED_MODEL_IDS].map((id) => deleteModelAllInfoInCache(id)),
+      );
+      cacheStatus.textContent = "Cache dei modelli rimossa.";
       await updateSelectionNote(modelNote, startButton);
     } catch (err) {
       console.error(err);
@@ -567,7 +585,9 @@ function showConversation() {
           presence_penalty: 0.3,
           // Qwen3 ragiona ad alta voce per default: i blocchi <think> finivano in pagina e
           // si mangiavano il poco contesto rimasto, troncando la risposta vera.
-          extra_body: { enable_thinking: false },
+          // Solo per i Qwen: con enable_thinking false WebLLM inserisce un blocco <think> vuoto
+          // nel prompt, che negli altri modelli sarebbe testo estraneo.
+          ...(selectedModel.disableThinking ? { extra_body: { enable_thinking: false } } : {}),
         };
     const stream = await engine.chat.completions.create(options);
 
